@@ -4,7 +4,7 @@ import TabHelp from '@/components/admin/TabHelp';
 import { authFetch } from '@/lib/auth/authFetch';
 import { displayName } from '@/lib/courseLabel';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
@@ -734,6 +734,20 @@ export default function AdminPage() {
 
   const [tab, setTab] = useState<Tab>('pending');
   const [isDesktop, setIsDesktop] = useState(false);
+  // The bottom tab bar is fixed, so the page keeps as much free space under its content as the bar is tall.
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  const [tabBarH, setTabBarH] = useState(110);
+  const measureTabBar = useCallback(() => {
+    const el = tabBarRef.current;
+    if (!el) return;
+    const h = Math.ceil(el.getBoundingClientRect().height);
+    if (h > 0) setTabBarH(prev => (prev === h ? prev : h));
+  }, []);
+  useEffect(() => { measureTabBar(); });
+  useEffect(() => {
+    window.addEventListener('resize', measureTabBar);
+    return () => window.removeEventListener('resize', measureTabBar);
+  }, [measureTabBar]);
   useEffect(() => {
     const check = () => setIsDesktop(window.innerWidth >= 1024);
     check();
@@ -1223,7 +1237,7 @@ useEffect(() => {
         }
       `}</style>
       {/* ── Mobile Tab Bar ── */}
-      <div className="tab-bar" style={{
+      <div className="tab-bar" ref={tabBarRef} style={{
         position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50,
         background: 'var(--navy-card)', borderTop: '1px solid var(--border)',
         display: 'flex', overflowX: 'auto', padding: '8px 0 12px',
@@ -1302,13 +1316,13 @@ useEffect(() => {
         </div>
 
         {/* Desktop main content */}
-        <div style={{ flex: 1, minHeight: '100dvh', background: 'var(--navy)', padding: '16px', paddingTop: '72px', overflowY: 'auto', minWidth: 0 }}>
+        <div style={{ flex: 1, minHeight: '100dvh', background: 'var(--navy)', padding: '16px', paddingTop: '72px', paddingBottom: tabBarH + 24, overflowY: 'auto', minWidth: 0 }}>
           <MainContent />
         </div>
       </div>
 
       {/* Mobile main content */}
-      <div className="lg:hidden" style={{ background: 'var(--navy)', padding: '16px', paddingTop: '68px', paddingBottom: '80px', minHeight: '100dvh' }}>
+      <div className="lg:hidden" style={{ background: 'var(--navy)', padding: '16px', paddingTop: '68px', paddingBottom: tabBarH + 24, minHeight: '100dvh' }}>
         <MainContent />
       </div>
 
