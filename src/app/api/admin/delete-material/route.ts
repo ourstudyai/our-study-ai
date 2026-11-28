@@ -31,7 +31,11 @@ export async function POST(req: NextRequest) {
 
     // 3. Delete body sub-document (may not exist for older materials — ignore error)
     try {
-      await adminDb.collection("materials").doc(materialId).collection("body").doc("extracted").delete();
+      const subs = ["body", "arranged"];
+      for (let s = 0; s < subs.length; s++) {
+        const refs = await adminDb.collection("materials").doc(materialId).collection(subs[s]).listDocuments();
+        for (let i = 0; i < refs.length; i++) await refs[i].delete();
+      }
     } catch {}
 
     // 4. Delete parent Firestore doc

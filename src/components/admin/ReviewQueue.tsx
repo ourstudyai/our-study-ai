@@ -8,6 +8,7 @@ import { moveUploads, keepInYear, deptYearLabel, movedFromLabel } from '@/lib/mo
 import { Material } from '@/lib/firestore/materials';
 import { CATEGORY_LABEL, normalizeCategory } from '@/lib/categories';
 import { authFetch } from '@/lib/auth/authFetch';
+import { logAdminAction } from '@/lib/analytics/tracker';
 import { acceptMaterial, acceptBlockReason, CourseLite } from '@/lib/reviewApprove';
 
 const KIND_LABEL: Record<string, string> = {
@@ -76,6 +77,7 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
   const [openG, setOpenG] = useState<Record<string, boolean>>({});
   const [groupConfirm, setGroupConfirm] = useState<string | null>(null);
   const [onlyLook, setOnlyLook] = useState(false);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
   function info(m: Material) {
     const a = m as any;
@@ -210,6 +212,57 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
     onChanged();
   }
 
+  async function quarantineRequest(m: Material): Promise<boolean> {
+    try {
+      const res = await authFetch('/api/admin/reindex-material', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId: m.id, quarantine: true }),
+      });
+      if (!res.ok) throw new Error('Server returned ' + res.status);
+      logAdminAction({ adminId: auth.currentUser?.uid ?? '', email: auth.currentUser?.email ?? '', action: 'material_quarantined', targetId: m.id, targetName: (m as any).fileName }).catch(() => {});
+      return true;
+    } catch {
+      setErrs(e => ({ ...e, [m.id]: 'Could not quarantine it.' }));
+      return false;
+    }
+  }
+
+  async function quarantineOne(m: Material) {
+    setBusy(m.id);
+    const ok = await quarantineRequest(m);
+    setBusy(null);
+    if (ok) onChanged();
+  }
+
+  async function quarantineMany(list: Material[]) {
+    setGroupConfirm(null);
+    setBulk('running');
+    let done = 0; let failed = 0;
+    for (let i = 0; i < list.length; i++) {
+      setBulkMsg('Quarantining ' + (i + 1) + ' of ' + list.length + '…');
+      if (await quarantineRequest(list[i])) done++; else failed++;
+    }
+    setBulkMsg(done + ' quarantined' + (failed ? ', ' + failed + ' failed' : '') + '.');
+    setBulk('idle');
+    onChanged();
+  }
+
+  async function deleteOne(m: Material) {
+    setConfirmDel(null);
+    setBusy(m.id);
+    try {
+      const res = await fetch('/api/admin/delete-material', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ materialId: m.id, publicId: (m as any).publicId || null }),
+      });
+      if (!res.ok) throw new Error('Server returned ' + res.status);
+      logAdminAction({ adminId: auth.currentUser?.uid ?? '', email: auth.currentUser?.email ?? '', action: 'material_deleted', targetId: m.id, targetName: (m as any).fileName, details: (m as any).publicId ?? '' }).catch(() => {});
+      onChanged();
+    } catch (e: any) {
+      setErrs(p => ({ ...p, [m.id]: 'Delete failed. ' + (e?.message || '') }));
+    }
+    setBusy(null);
+  }
+
   const lookCount = materials.filter(m => (m as any).needsLook).length;
   const shown = onlyLook ? materials.filter(m => (m as any).needsLook) : materials;
   const groupsOf = (() => {
@@ -293,6 +346,17 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
                 <div><button onClick={() => setGroupConfirm(g.key)} style={btn(false)}>Accept confident here ({gReady.length})</button></div>
               )
             )}
+            {gOpen && g.key === 'none|0' && bulk === 'idle' && (
+              groupConfirm === 'q|' + g.key ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Quarantine {g.items.length} files? They stay stored and can be restored.</span>
+                  <button onClick={() => quarantineMany(g.items)} style={btn(true)}>Yes, quarantine</button>
+                  <button onClick={() => setGroupConfirm(null)} style={btn(false)}>Cancel</button>
+                </div>
+              ) : (
+                <div><button onClick={() => setGroupConfirm('q|' + g.key)} style={btn(false)}>Quarantine all ({g.items.length})</button></div>
+              )
+            )}
             {gOpen && g.items.map(m => {
         const { a, r, course, upYear, yearFlag, deptFlag, block, ready: isReady } = info(m);
         const kind = r ? (r.handwritten ? 'Handwritten notes' : (KIND_LABEL[r.kind] || 'Other')) : (CATEGORY_LABEL[normalizeCategory(a.category)] || '');
@@ -374,10 +438,21 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
             {!isReady && block && !errs[m.id] && <p style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: 6 }}>{block}</p>}
 
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button onClick={() => accept(m)} disabled={!!block || busy === m.id || bulk === 'running'} style={btn(true, !!block || busy === m.id || bulk === 'running')}>
-                {busy === m.id ? 'Accepting…' : 'Accept'}
-              </button>
-              <button onClick={() => onEdit(m)} style={btn(false)}>Edit</button>
+              {course && (
+                <button onClick={() => accept(m)} disabled={!!block || busy === m.id || bulk === 'running'} style={btn(true, !!block || busy === m.id || bulk === 'running')}>
+                  {busy === m.id ? 'Accepting…' : 'Accept'}
+                </button>
+              )}
+              <button onClick={() => onEdit(m)} style={btn(!course)}>{course ? 'Edit' : 'Pick course'}</button>
+              {!course && (
+                <button onClick={() => quarantineOne(m)} disabled={busy === m.id || bulk === 'running'} style={btn(false, busy === m.id || bulk === 'running')}>
+                  {busy === m.id ? 'Working…' : 'Quarantine'}
+                </button>
+              )}
+              {!course && (
+                <button onClick={() => setConfirmDel(m.id)} disabled={busy === m.id || bulk === 'running'}
+                  style={{ ...btn(false, busy === m.id || bulk === 'running'), color: '#ef4444', borderColor: 'rgba(239,68,68,0.45)' }}>Delete</button>
+              )}
               {!r && a.readStatus !== 'queued' && (
                 <button onClick={() => readNow([m.id])} disabled={reading} style={btn(false, reading)}>Read now</button>
               )}
@@ -385,6 +460,18 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
                 {isOpen ? 'Hide ▴' : 'Details ▾'}
               </button>
             </div>
+
+            {confirmDel === m.id && (
+              <div style={{ marginTop: 8, border: '1px solid rgba(239,68,68,0.45)', borderRadius: 10, padding: '10px 12px' }}>
+                <p style={{ fontSize: '0.74rem', color: 'var(--text-primary)', lineHeight: 1.45, marginBottom: 8 }}>
+                  Delete this file for good? The original is removed from storage too. This cannot be undone.
+                </p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={() => deleteOne(m)} style={{ ...btn(false), background: '#ef4444', color: '#fff', border: 'none' }}>Yes, delete</button>
+                  <button onClick={() => setConfirmDel(null)} style={btn(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
 
             {isOpen && (
               <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
