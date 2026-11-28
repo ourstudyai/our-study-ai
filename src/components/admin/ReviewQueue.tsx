@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase/config';
+import { db, auth } from '@/lib/firebase/config';
+import { moveUploads, keepInYear, deptYearLabel, movedFromLabel } from '@/lib/moveUpload';
 import { Material } from '@/lib/firestore/materials';
 import { CATEGORY_LABEL, normalizeCategory } from '@/lib/categories';
 import { authFetch } from '@/lib/auth/authFetch';
@@ -24,6 +25,23 @@ function arrangeLine(a: any): string {
   return '';
 }
 
+// Group label and sort order for the Review list: Department + Year, with "No course matched" first.
+function groupKey(c: CourseLite | null): string { return c ? String(c.department) + '|' + Number(c.year || 0) : 'none|0'; }
+function groupLabel(c: CourseLite | null): string { return c ? deptYearLabel(c.department, c.year) : 'No course matched'; }
+
+// Wraps every match of the course code in <mark> so an admin can spot it in the opening text.
+function highlight(text: string, code?: string): React.ReactNode {
+  const c = (code || '').trim();
+  if (!c) return text;
+  const pat = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  let parts: string[];
+  try { parts = text.split(new RegExp('(' + pat + ')', 'i')); } catch { return text; }
+  if (parts.length < 2) return text;
+  return parts.map((p, i) => i % 2 === 1
+    ? <mark key={i} style={{ background: 'rgba(234,179,8,0.28)', color: 'inherit', borderRadius: 3, padding: '0 2px' }}>{p}</mark>
+    : p);
+}
+
 type Props = {
   materials: Material[];
   courses: CourseLite[];
@@ -39,6 +57,12 @@ const btn = (primary: boolean, disabled?: boolean): React.CSSProperties => ({
   opacity: disabled ? 0.5 : 1, minHeight: 36,
 });
 
+const chip = (on: boolean): React.CSSProperties => ({
+  padding: '5px 12px', borderRadius: 99, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', minHeight: 30,
+  border: on ? 'none' : '1px solid var(--border)', background: on ? 'var(--gold)' : 'transparent',
+  color: on ? 'var(--navy)' : 'var(--text-secondary)',
+});
+
 export default function ReviewQueue({ materials, courses, onEdit, onChanged }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [firstPage, setFirstPage] = useState<Record<string, string>>({});
@@ -49,13 +73,16 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
   const [reading, setReading] = useState(false);
   const [cleaned, setCleaned] = useState<Record<string, string>>({});
   const [showClean, setShowClean] = useState<Record<string, boolean>>({});
+  const [openG, setOpenG] = useState<Record<string, boolean>>({});
+  const [groupConfirm, setGroupConfirm] = useState<string | null>(null);
+  const [onlyLook, setOnlyLook] = useState(false);
 
   function info(m: Material) {
     const a = m as any;
     const r = a.reading || null;
     const course = courses.find(c => c.id === a.suggestedCourseId) || null;
     const upYear = Number(a.uploadYear) || null;
-    const yearFlag = !!(course && upYear && course.year !== upYear);
+    const yearFlag = !!(course && upYear && course.year !== upYear && !a.keepInYear);
     const deptFlag = !!(course && a.uploadDepartment && course.department !== a.uploadDepartment);
     const block = acceptBlockReason(a, courses);
     const ready = !!(r && r.confidence === 'high' && course && !yearFlag && !deptFlag && !block);
@@ -146,6 +173,60 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
     }
   }
 
+  async function moveToCourseYear(m: Material, course: CourseLite) {
+    const a = m as any;
+    setBusy(m.id);
+    try {
+      await moveUploads([m.id], { dept: String(a.uploadDepartment || ''), year: Number(a.uploadYear) || 0 },
+        { dept: String(course.department), year: Number(course.year) }, auth.currentUser?.email || '');
+      onChanged();
+    } catch { setErrs(e => ({ ...e, [m.id]: 'Could not move it.' })); }
+    setBusy(null);
+  }
+
+  async function keepHere(m: Material) {
+    setBusy(m.id);
+    try { await keepInYear([m.id]); onChanged(); }
+    catch { setErrs(e => ({ ...e, [m.id]: 'Could not keep it here.' })); }
+    setBusy(null);
+  }
+
+  async function toggleLook(m: Material) {
+    try { await updateDoc(doc(db, 'materials', m.id), { needsLook: !(m as any).needsLook }); onChanged(); }
+    catch { setErrs(e => ({ ...e, [m.id]: 'Could not change the tag.' })); }
+  }
+
+  async function acceptGroup(list: Material[]) {
+    setGroupConfirm(null);
+    setBulk('running');
+    let done = 0; let failed = 0;
+    for (let i = 0; i < list.length; i++) {
+      setBulkMsg('Accepting ' + (i + 1) + ' of ' + list.length + '…');
+      const out = await acceptMaterial(list[i] as any, courses);
+      if (out.ok) done++; else { failed++; setErrs(e => ({ ...e, [list[i].id]: out.error || 'Failed.' })); }
+    }
+    setBulkMsg(done + ' accepted' + (failed ? ', ' + failed + ' need attention' : '') + '.');
+    setBulk('idle');
+    onChanged();
+  }
+
+  const lookCount = materials.filter(m => (m as any).needsLook).length;
+  const shown = onlyLook ? materials.filter(m => (m as any).needsLook) : materials;
+  const groupsOf = (() => {
+    const map: Record<string, { key: string; label: string; dept: string; year: number; items: Material[] }> = {};
+    shown.forEach(m => {
+      const c = info(m).course;
+      const k = groupKey(c);
+      if (!map[k]) map[k] = { key: k, label: groupLabel(c), dept: c ? String(c.department) : '', year: c ? Number(c.year || 0) : 0, items: [] };
+      map[k].items.push(m);
+    });
+    return Object.keys(map).map(k => map[k]).sort((x, y) =>
+      (x.key === 'none|0' ? -1 : y.key === 'none|0' ? 1 : x.dept.localeCompare(y.dept) || x.year - y.year));
+  })();
+  const firstReady = groupsOf.find(g => g.items.some(m => info(m).ready));
+  const defaultOpen = (firstReady || groupsOf[0] || { key: '' }).key;
+  const isGroupOpen = (k: string) => (openG[k] === undefined ? k === defaultOpen : openG[k]);
+
   if (materials.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
@@ -179,7 +260,40 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
       </div>
       {bulkMsg && <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>{bulkMsg}</p>}
 
-      {materials.map(m => {
+      {lookCount > 0 && (
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button onClick={() => setOnlyLook(false)} style={chip(!onlyLook)}>All</button>
+          <button onClick={() => setOnlyLook(true)} style={chip(onlyLook)}>Needs a look · {lookCount}</button>
+        </div>
+      )}
+
+      {groupsOf.map(g => {
+        const gReady = g.items.filter(m => info(m).ready);
+        const gOpen = isGroupOpen(g.key);
+        return (
+          <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button onClick={() => setOpenG(p => ({ ...p, [g.key]: !gOpen }))} style={{
+              display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', cursor: 'pointer',
+              background: 'transparent', border: 'none', borderBottom: '1px solid var(--border)', padding: '8px 2px', minHeight: 40,
+            }}>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', width: 12 }}>{gOpen ? '▾' : '▸'}</span>
+              <span style={{ flex: 1, fontFamily: 'Georgia, serif', fontSize: '0.92rem', fontWeight: 700, color: g.key === 'none|0' ? '#eab308' : 'var(--gold)' }}>{g.label}</span>
+              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                {g.items.length}{gReady.length > 0 ? ' · ' + gReady.length + ' ready' : ''}
+              </span>
+            </button>
+            {gOpen && gReady.length > 0 && bulk === 'idle' && (
+              groupConfirm === g.key ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Approve and index {gReady.length} files?</span>
+                  <button onClick={() => acceptGroup(gReady)} style={btn(true)}>Yes, accept</button>
+                  <button onClick={() => setGroupConfirm(null)} style={btn(false)}>Cancel</button>
+                </div>
+              ) : (
+                <div><button onClick={() => setGroupConfirm(g.key)} style={btn(false)}>Accept confident here ({gReady.length})</button></div>
+              )
+            )}
+            {gOpen && g.items.map(m => {
         const { a, r, course, upYear, yearFlag, deptFlag, block, ready: isReady } = info(m);
         const kind = r ? (r.handwritten ? 'Handwritten notes' : (KIND_LABEL[r.kind] || 'Other')) : (CATEGORY_LABEL[normalizeCategory(a.category)] || '');
         const conf = r?.confidence || a.confidence || '';
@@ -204,6 +318,8 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
               {kind && <span style={{ fontSize: '0.64rem', background: 'rgba(196,160,80,0.1)', color: 'var(--gold)', borderRadius: 99, padding: '2px 8px' }}>{kind}</span>}
               {!r && <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>{a.readStatus === 'queued' ? 'AI is reading…' : a.readStatus === 'failed' ? 'AI could not read it' : 'Not read by AI yet'}</span>}
+              {a.needsLook && !(yearFlag || deptFlag) && <button onClick={() => toggleLook(m)} style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: 99, cursor: 'pointer', background: 'rgba(234,179,8,0.12)', border: 'none', color: '#eab308' }}>Needs a look ✓</button>}
+              {movedFromLabel(a) && <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>Moved from {movedFromLabel(a)}</span>}
               {a.wordCount ? <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>{Number(a.wordCount).toLocaleString()} words</span> : null}
               {(a.arrangeStatus === 'failed' || (a.arrangeStatus === 'running' && Date.now() - Date.parse(a.arrangeStartedAt || '') > 15 * 60 * 1000)) && (
                 <button onClick={() => restartClean(m)} style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: 99, cursor: 'pointer', background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>Restart cleaning</button>
@@ -219,9 +335,25 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
             )}
 
             {(yearFlag || deptFlag) && course && (
-              <p style={{ fontSize: '0.72rem', color: '#eab308', marginBottom: 6 }}>
-                ⚠ Uploaded to {a.uploadDepartment ? a.uploadDepartment + ' ' : ''}Year {upYear || '?'}, but this fits {course.department} Year {course.year}.
-              </p>
+              <div style={{ border: '1px solid rgba(234,179,8,0.45)', borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 10, rowGap: 3, fontSize: '0.72rem', marginBottom: 6 }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Uploaded to</span>
+                  <span style={{ color: 'var(--text-primary)' }}>{deptYearLabel(a.uploadDepartment, upYear)}</span>
+                  <span style={{ color: '#eab308' }}>AI places it</span>
+                  <span style={{ color: 'var(--text-primary)' }}>{deptYearLabel(course.department, course.year)} · Sem {course.semester} · {course.name}</span>
+                </div>
+                {r?.reason && (
+                  <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: 1.45, marginBottom: 8,
+                    display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>Why: {r.reason}</p>
+                )}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button onClick={() => moveToCourseYear(m, course)} disabled={busy === m.id} style={btn(true, busy === m.id)}>
+                    Move to {deptFlag ? deptYearLabel(course.department, course.year) : 'Year ' + course.year}
+                  </button>
+                  <button onClick={() => keepHere(m)} disabled={busy === m.id} style={btn(false, busy === m.id)}>Keep here</button>
+                  <button onClick={() => toggleLook(m)} style={btn(false)}>{a.needsLook ? 'Tagged ✓' : 'Needs a look'}</button>
+                </div>
+              </div>
             )}
 
             {alts.length > 0 && (
@@ -265,7 +397,7 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
                 <p style={{ fontSize: '0.66rem', color: 'var(--text-muted)', marginBottom: 4 }}>Opening of the file (cleaned text, not the original)</p>
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', lineHeight: 1.55,
                   maxHeight: 260, overflowY: 'auto', background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 10 }}>
-                  {firstPage[m.id] === undefined ? 'Loading…' : firstPage[m.id]}
+                  {firstPage[m.id] === undefined ? 'Loading…' : highlight(firstPage[m.id], course?.code)}
                 </div>
                 {a.arrangeStatus === 'done' && (
                   <div style={{ marginTop: 8 }}>
@@ -283,6 +415,9 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
                 </p>
               </div>
             )}
+          </div>
+        );
+      })}
           </div>
         );
       })}
