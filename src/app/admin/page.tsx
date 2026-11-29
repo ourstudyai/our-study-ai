@@ -16,7 +16,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import {
   collection, getDocs, query, orderBy, where,
-  addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, serverTimestamp,
+  addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc, serverTimestamp, onSnapshot,
 } from 'firebase/firestore';
 import { Material } from '@/lib/firestore/materials';
 import AppNav from '@/components/AppNav';
@@ -847,6 +847,23 @@ export default function AdminPage() {
       const cSnap = await getDocs(query(collection(db, 'courses'), orderBy('name')));
       setCourses(cSnap.docs.map(d => ({ id: d.id, ...d.data() } as Course)));
     } finally { loadedOnce.current = true; setLoading(false); }
+  }, [isAdmin]);
+
+  // Live feed: files that arrive, move through the review stages or finish cleaning appear on their own.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const q = query(collection(db, 'materials'), where('status', 'in', [
+      MATERIAL_STATUS.UPLOAD_REVIEW, MATERIAL_STATUS.PENDING_REVIEW, MATERIAL_STATUS.OCR_PENDING,
+    ]));
+    const stamp = (x: any): number => (typeof x.createdAt === 'string' ? new Date(x.createdAt).getTime() : (x.createdAt?.toMillis?.() ?? 0));
+    const unsub = onSnapshot(q, snap => {
+      if (!loadedOnce.current) return;
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() } as Material)).sort((x, y) => stamp(y) - stamp(x));
+      setUploads(rows.filter(x => x.status === MATERIAL_STATUS.UPLOAD_REVIEW));
+      setPending(rows.filter(x => x.status === MATERIAL_STATUS.PENDING_REVIEW));
+      setResurrection(rows.filter(x => x.status === MATERIAL_STATUS.OCR_PENDING));
+    }, () => { /* offline or no permission: the Refresh button still works */ });
+    return () => unsub();
   }, [isAdmin]);
 useEffect(() => {
     if (!selected) { setPreviewText(null); return; }

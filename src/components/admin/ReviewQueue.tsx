@@ -1,7 +1,7 @@
 // src/components/admin/ReviewQueue.tsx
 'use client';
 
-import { useState } from 'react';
+import { useState, Fragment } from 'react';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase/config';
 import { moveUploads, keepInYear, deptYearLabel, movedFromLabel } from '@/lib/moveUpload';
@@ -79,6 +79,11 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
   const [groupConfirm, setGroupConfirm] = useState<string | null>(null);
   const [onlyLook, setOnlyLook] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [openC, setOpenC] = useState<Record<string, boolean>>({});
+  const [openEmpty, setOpenEmpty] = useState<Record<string, boolean>>({});
+  const [shopFor, setShopFor] = useState<string | null>(null);
+  const [shopSel, setShopSel] = useState<Record<string, boolean>>({});
+  const [shopQ, setShopQ] = useState('');
 
   function info(m: Material) {
     const a = m as any;
@@ -264,6 +269,137 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
     setBusy(null);
   }
 
+  type Section = { cid: string; course: CourseLite; items: Material[] };
+
+  // Courses inside one year, busiest first: the course with the most suggested files comes up on top.
+  function sectionsOf(items: Material[]): Section[] {
+    const map: Record<string, Section> = {};
+    items.forEach(m => {
+      const c = info(m).course;
+      if (!c) return;
+      if (!map[c.id]) map[c.id] = { cid: c.id, course: c, items: [] };
+      map[c.id].items.push(m);
+    });
+    return Object.keys(map).map(k => map[k]).sort((x, y) =>
+      y.items.length - x.items.length || Number(x.course.semester) - Number(y.course.semester) || String(x.course.name).localeCompare(String(y.course.name)));
+  }
+
+  function openShop(cid: string) {
+    setShopFor(p => (p === cid ? null : cid));
+    setShopSel({});
+    setShopQ('');
+  }
+
+  // Files of the same year that could go into this course (suggested elsewhere, or no course yet).
+  function shopPool(course: CourseLite): Material[] {
+    const dept = String(course.department).toLowerCase();
+    const q = shopQ.trim().toLowerCase();
+    return materials.filter(x => {
+      const c = info(x).course;
+      if (c && c.id === course.id) return false;
+      const a = x as any;
+      const sameYear = (c && String(c.department).toLowerCase() === dept && Number(c.year) === Number(course.year))
+        || (Number(a.uploadYear) === Number(course.year) && String(a.uploadDepartment || '').toLowerCase() === dept);
+      if (!sameYear) return false;
+      if (!q) return true;
+      return (String(a.reading?.title || '') + ' ' + String(a.fileName || '')).toLowerCase().indexOf(q) !== -1;
+    });
+  }
+
+  async function assignMany(ids: string[], course: CourseLite) {
+    if (ids.length === 0) return;
+    setBulk('running');
+    setBulkMsg('Adding ' + ids.length + ' to ' + course.name + '…');
+    let failed = 0;
+    await Promise.all(ids.map(id =>
+      updateDoc(doc(db, 'materials', id), { suggestedCourseId: course.id, suggestedCourseName: course.name }).catch(() => { failed++; })));
+    setShopSel({});
+    setShopFor(null);
+    setBulkMsg(failed ? (ids.length - failed) + ' added, ' + failed + ' failed.' : ids.length + ' added to ' + course.name + '.');
+    setBulk('idle');
+    onChanged();
+  }
+
+  function renderShop(course: CourseLite) {
+    const pool = shopPool(course);
+    const picked = pool.filter(x => shopSel[x.id]);
+    const off = picked.length === 0 || bulk === 'running';
+    return (
+      <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px', background: 'var(--navy-card)' }}>
+        <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.45, marginBottom: 8 }}>
+          Pick files from {deptYearLabel(course.department, course.year)} to place in <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{course.name}</span>.
+        </p>
+        <input value={shopQ} onChange={e => setShopQ(e.target.value)} placeholder="Search these files…"
+          style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, fontSize: '0.78rem', background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+        <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+          {pool.length === 0 ? (
+            <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', padding: '8px 2px' }}>Nothing else is waiting for this year.</p>
+          ) : pool.map(x => {
+            const a = x as any;
+            const c = info(x).course;
+            const on = !!shopSel[x.id];
+            return (
+              <button key={x.id} onClick={() => setShopSel(p => ({ ...p, [x.id]: !on }))} style={{
+                display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', width: '100%', padding: '8px 10px', borderRadius: 10, cursor: 'pointer',
+                background: on ? 'rgba(196,160,80,0.14)' : 'transparent', border: '1px solid ' + (on ? 'var(--gold)' : 'var(--border)'),
+              }}>
+                <span style={{
+                  width: 18, height: 18, borderRadius: 5, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: '0.7rem', color: 'var(--navy)', background: on ? 'var(--gold)' : 'transparent', border: '1.5px solid ' + (on ? 'var(--gold)' : 'var(--text-muted)'),
+                }}>{on ? '✓' : ''}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.reading?.title || a.fileName || x.id}</span>
+                  <span style={{ display: 'block', fontSize: '0.64rem', color: 'var(--text-muted)' }}>{c ? 'Now in ' + c.name : 'No course yet'}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <button onClick={() => assignMany(picked.map(x => x.id), course)} disabled={off} style={btn(true, off)}>
+            {picked.length ? 'Add ' + picked.length + ' to this course' : 'Pick files to add'}
+          </button>
+          <button onClick={() => { setShopFor(null); setShopSel({}); setShopQ(''); }} style={btn(false)}>Close</button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderSectionHead(s: Section, rank: number) {
+    const sOpen = openC[s.cid] === undefined ? rank === 0 : openC[s.cid];
+    const sReady = s.items.filter(x => info(x).ready);
+    const code = s.course.code ? s.course.code + ' · ' : '';
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: rank === 0 ? 0 : 4 }}>
+        <button onClick={() => setOpenC(p => ({ ...p, [s.cid]: !sOpen }))} style={{
+          display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', cursor: 'pointer', minHeight: 38,
+          background: 'rgba(196,160,80,0.08)', border: 'none', borderLeft: '3px solid var(--gold)', borderRadius: '0 8px 8px 0', padding: '8px 10px',
+        }}>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.66rem', width: 10 }}>{sOpen ? '▾' : '▸'}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{code + s.course.name}</span>
+          <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            Sem {s.course.semester} · {s.items.length}{sReady.length > 0 ? ' · ' + sReady.length + ' ready' : ''}
+          </span>
+        </button>
+        {sOpen && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {sReady.length > 0 && bulk === 'idle' && (groupConfirm === 'c|' + s.cid ? (
+              <>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Approve and index {sReady.length}?</span>
+                <button onClick={() => acceptGroup(sReady)} style={btn(true)}>Yes, accept</button>
+                <button onClick={() => setGroupConfirm(null)} style={btn(false)}>Cancel</button>
+              </>
+            ) : (
+              <button onClick={() => setGroupConfirm('c|' + s.cid)} style={btn(false)}>Accept confident ({sReady.length})</button>
+            ))}
+            <button onClick={() => openShop(s.cid)} style={btn(false)}>+ Add files</button>
+          </div>
+        )}
+        {shopFor === s.cid && renderShop(s.course)}
+      </div>
+    );
+  }
+
   const lookCount = materials.filter(m => (m as any).needsLook).length;
   const shown = onlyLook ? materials.filter(m => (m as any).needsLook) : materials;
   const groupsOf = (() => {
@@ -324,6 +460,12 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
       {groupsOf.map(g => {
         const gReady = g.items.filter(m => info(m).ready);
         const gOpen = isGroupOpen(g.key);
+        const isNone = g.key === 'none|0';
+        const secs = isNone ? [] : sectionsOf(g.items);
+        const order: Material[] = isNone ? g.items : secs.reduce<Material[]>((acc, s) => acc.concat(s.items), []);
+        const emptyCourses = isNone ? [] : courses
+          .filter(c => String(c.department) === g.dept && Number(c.year) === g.year && !secs.some(s => s.cid === c.id))
+          .sort((x, y) => Number(x.semester) - Number(y.semester) || String(x.name).localeCompare(String(y.name)));
         return (
           <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <button onClick={() => setOpenG(p => ({ ...p, [g.key]: !gOpen }))} style={{
@@ -360,7 +502,11 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
             )}
             {gOpen && (
             <div ref={popList} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {g.items.map(m => {
+            {order.map(m => {
+        const secIdx = isNone ? -1 : secs.findIndex(s => s.cid === info(m).course?.id);
+        const sec = secIdx >= 0 ? secs[secIdx] : null;
+        const isFirstInSec = !!sec && sec.items[0].id === m.id;
+        const secOpen = !sec || (openC[sec.cid] === undefined ? secIdx === 0 : openC[sec.cid]);
         const { a, r, course, upYear, yearFlag, deptFlag, block, ready: isReady } = info(m);
         const kind = r ? (r.handwritten ? 'Handwritten notes' : (KIND_LABEL[r.kind] || 'Other')) : (CATEGORY_LABEL[normalizeCategory(a.category)] || '');
         const conf = r?.confidence || a.confidence || '';
@@ -368,15 +514,15 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
         const alts: any[] = [];
         if (r?.course && (!course || r.course.id !== course.id)) alts.push(r.course);
         (r?.alsoFits || []).forEach((c: any) => { if (!course || c.id !== course.id) alts.push(c); });
-        return (
+        const cardEl = (
           <div key={m.id} style={{ background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>
-                  {course ? ((course.code ? course.code + ' · ' : '') + course.name) : 'No course matched'}
+                  {course ? (r?.title || a.fileName || '') : 'No course matched'}
                 </p>
                 <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {(r?.title || a.fileName || '')}{course ? ' · Year ' + course.year + ' · Sem ' + course.semester : ''}
+                  {course ? (a.fileName || '') : (r?.title || a.fileName || '')}
                 </p>
               </div>
               {conf && <span style={{ fontSize: '0.64rem', fontWeight: 700, color: CONF_COLOR[conf] || 'var(--text-muted)', whiteSpace: 'nowrap' }}>● {conf}</span>}
@@ -507,7 +653,36 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
             )}
           </div>
         );
+        return (
+          <Fragment key={m.id}>
+            {isFirstInSec && sec ? renderSectionHead(sec, secIdx) : null}
+            {secOpen ? cardEl : null}
+          </Fragment>
+        );
       })}
+            {emptyCourses.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                <button onClick={() => setOpenEmpty(p => ({ ...p, [g.key]: !p[g.key] }))} style={{
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', cursor: 'pointer', minHeight: 36,
+                  background: 'transparent', border: 'none', borderLeft: '3px solid var(--border)', padding: '6px 10px',
+                }}>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.66rem', width: 10 }}>{openEmpty[g.key] ? '▾' : '▸'}</span>
+                  <span style={{ flex: 1, fontSize: '0.76rem', color: 'var(--text-muted)' }}>Courses with nothing suggested yet</span>
+                  <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>{emptyCourses.length}</span>
+                </button>
+                {openEmpty[g.key] && emptyCourses.map(c => (
+                  <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 10px' }}>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {(c.code ? c.code + ' · ' : '') + c.name} <span style={{ color: 'var(--text-muted)', fontSize: '0.66rem' }}>Sem {c.semester}</span>
+                      </span>
+                      <button onClick={() => openShop(c.id)} style={btn(false)}>+ Add files</button>
+                    </div>
+                    {shopFor === c.id && renderShop(c)}
+                  </div>
+                ))}
+              </div>
+            )}
             </div>
             )}
           </div>
