@@ -5,6 +5,7 @@ import { authFetch } from '@/lib/auth/authFetch';
 import { displayName } from '@/lib/courseLabel';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { popList } from '@/lib/ui/popList';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
@@ -764,6 +765,7 @@ export default function AdminPage() {
   // Hidden/archived courses must never be offered when tagging materials.
   const liveCourses = courses.filter(c => c.published !== false);
   const [loading, setLoading]       = useState(true);
+  const loadedOnce = useRef(false);
   const [selected, setSelected]     = useState<Material | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -831,7 +833,8 @@ export default function AdminPage() {
 
   const load = useCallback(async () => {
     if (!isAdmin) return;
-    setLoading(true);
+    // Only the very first load shows the full-page loader. Later refreshes happen quietly in the background.
+    if (!loadedOnce.current) setLoading(true);
     try {
       const [u, p, a, q, r] = await Promise.all([
         getMaterialsByStatus(MATERIAL_STATUS.UPLOAD_REVIEW),
@@ -843,7 +846,7 @@ export default function AdminPage() {
       setUploads(u); setPending(p); setApproved(a); setQuarantined(q); setResurrection(r);
       const cSnap = await getDocs(query(collection(db, 'courses'), orderBy('name')));
       setCourses(cSnap.docs.map(d => ({ id: d.id, ...d.data() } as Course)));
-    } finally { setLoading(false); }
+    } finally { loadedOnce.current = true; setLoading(false); }
   }, [isAdmin]);
 useEffect(() => {
     if (!selected) { setPreviewText(null); return; }
@@ -1122,7 +1125,7 @@ useEffect(() => {
         )}
 
         {['approved','quarantined','resurrection'].includes(tab) && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div key={tab} ref={popList} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {currentList.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '60px 20px' }}>
                 <p style={{ fontSize: '2rem', marginBottom: 8 }}>✓</p>

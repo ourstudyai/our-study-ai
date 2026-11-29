@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase/config';
 import { moveUploads, keepInYear, deptYearLabel, movedFromLabel } from '@/lib/moveUpload';
+import { popList } from '@/lib/ui/popList';
 import { Material } from '@/lib/firestore/materials';
 import { CATEGORY_LABEL, normalizeCategory } from '@/lib/categories';
 import { authFetch } from '@/lib/auth/authFetch';
@@ -290,7 +291,7 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div ref={popList} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
           {materials.length} to review · {ready.length} ready to accept
@@ -357,7 +358,9 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
                 <div><button onClick={() => setGroupConfirm('q|' + g.key)} style={btn(false)}>Quarantine all ({g.items.length})</button></div>
               )
             )}
-            {gOpen && g.items.map(m => {
+            {gOpen && (
+            <div ref={popList} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {g.items.map(m => {
         const { a, r, course, upYear, yearFlag, deptFlag, block, ready: isReady } = info(m);
         const kind = r ? (r.handwritten ? 'Handwritten notes' : (KIND_LABEL[r.kind] || 'Other')) : (CATEGORY_LABEL[normalizeCategory(a.category)] || '');
         const conf = r?.confidence || a.confidence || '';
@@ -505,6 +508,8 @@ export default function ReviewQueue({ materials, courses, onEdit, onChanged }: P
           </div>
         );
       })}
+            </div>
+            )}
           </div>
         );
       })}
