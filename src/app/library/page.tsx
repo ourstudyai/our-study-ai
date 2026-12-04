@@ -362,8 +362,6 @@ async function fetchBody(materialId: string): Promise<string> {
     });
   }, [materials, search, sort, filterDept, filterYear, filterSem, filterCat]);
 
-  const depts = Array.from(new Set(materials.map(m => m.department).filter(Boolean))) as string[];
-  const years = Array.from(new Set(materials.map(m => String(m.year)).filter(Boolean))).sort();
   const cats = Array.from(new Set(materials.map(m => m.category).filter(Boolean))) as string[];
 
   const shelfTree = useMemo(() => {
@@ -418,7 +416,7 @@ async function fetchBody(materialId: string): Promise<string> {
 
   const [allSems, setAllSems] = useState(false);
   const [bypass, setBypass] = useState(false);
-  const [libViewMode, setLibViewMode] = useState<'covers' | 'spine' | 'list'>('covers');
+  const [libViewMode, setLibViewMode] = useState<'covers' | 'spine' | 'list'>('list');
   useEffect(() => {
     try {
       const v = localStorage.getItem('lux_lib_view');
@@ -457,8 +455,6 @@ async function fetchBody(materialId: string): Promise<string> {
 
   const shut = (k: string) => shelfCollapsed.has(k);
   const toggleShelf = (k: string) => setShelfCollapsed(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const expandAll = () => setShelfCollapsed(new Set());
-  const collapseAll = () => setShelfCollapsed(new Set(jumpTargets.map(t => t.key)));
 
   const jumpTo = (t: { id: string; key: string }) => {
     const yearKey = t.key.split('|').slice(0, 2).join('|');
@@ -570,7 +566,6 @@ async function fetchBody(materialId: string): Promise<string> {
   const renderDetailCard = (m: IndexedMaterial) => {
     const isTopicsOpen = expanded.has(m.id);
     const bookmarked = bookmarks.has(m.id);
-    const wasViewed = viewed.has(m.id);
     const related = materials.filter(x => x.id !== m.id && x.confirmedCourseId === m.confirmedCourseId).slice(0, 2);
     return (
       <div style={{ margin: '0', padding: '20px', borderTop: '1px solid var(--border)', background: 'rgba(0,0,0,0.2)', animation: 'fadeSlideIn 0.15s ease' }}>
@@ -579,7 +574,6 @@ async function fetchBody(materialId: string): Promise<string> {
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '6px' }}>
               {isNew(m) && <span style={{ background: 'rgba(196,160,80,0.15)', color: 'var(--gold)', fontSize: '0.62rem', fontWeight: 700, padding: '2px 7px', borderRadius: '99px', textTransform: 'uppercase' }}>New</span>}
-              {wasViewed && <span style={{ background: 'rgba(107,114,128,0.12)', color: '#6b7280', fontSize: '0.62rem', fontWeight: 700, padding: '2px 7px', borderRadius: '99px', textTransform: 'uppercase' }}>Viewed</span>}
               <span style={{ color: CAT_COLORS[m.category] || 'var(--text-muted)', fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{m.category?.replace('_', ' ')}</span>
             </div>
             <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--gold)', lineHeight: 1.3, marginBottom: '4px' }}>{displayName(m)}</h2>
@@ -589,11 +583,6 @@ async function fetchBody(materialId: string): Promise<string> {
                 Also in: {m.sharedCourseIds.map(id => { const c = (courseMap as any)[id]; return c ? `${c.name} (Y${c.year} S${c.semester})` : null; }).filter(Boolean).join(', ')}
               </p>
             )}
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {m.department && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{m.department.charAt(0).toUpperCase() + m.department.slice(1)}</span>}
-              {m.year && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Year {m.year}</span>}
-              {m.semester && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Sem {m.semester}</span>}
-            </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
             <button onClick={() => toggleBookmark(m)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: bookmarked ? 'var(--gold)' : 'var(--text-muted)', padding: '0' }}>{bookmarked ? '🔖' : '🏷️'}</button>
@@ -623,11 +612,6 @@ async function fetchBody(materialId: string): Promise<string> {
             </button>
           )
         )}
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
-          {m.wordCount && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{m.wordCount.toLocaleString()} words</span>}
-          {m.indexedAt && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Added {new Date(m.indexedAt).toLocaleDateString()}</span>}
-          <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Uploaded by: A community member</span>
-        </div>
 
         {m.aiSummary && <p style={{ fontFamily: FONT, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.6, fontStyle: 'italic', marginBottom: '10px' }}>{m.aiSummary}</p>}
 
@@ -690,11 +674,14 @@ async function fetchBody(materialId: string): Promise<string> {
               📖 Study this
             </button>
           )}
-          <div style={{ display: 'flex', gap: '6px' }}>
+          <details>
+            <summary style={{ cursor: 'pointer', fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '6px 0' }}>Download</summary>
+            <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
             <button onClick={() => handleDownloadTxt(m)} style={{ flex: 1, padding: '9px', background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: '9px', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}>📄 HTML</button>
             <button onClick={() => handleDownloadPdf(m)} style={{ flex: 1, padding: '9px', background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: '9px', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}>🖨️ PDF</button>
             <button onClick={() => handleDownload(m)} style={{ flex: 1, padding: '9px', background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: '9px', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}>📥 Original</button>
-          </div>
+            </div>
+          </details>
           {isAdmin && (
             removeConfirm === m.id ? (
               <div style={{ display: 'flex', gap: '6px' }}>
@@ -743,7 +730,8 @@ async function fetchBody(materialId: string): Promise<string> {
   const needSem = !bypass && classChosen && !semChosen && !search && !filterCat;
   const semCount = (s: string) => materials.filter(m => m.department === filterDept && String(m.year) === filterYear && String(m.semester) === s).length;
   const classTotal = materials.filter(m => m.department === filterDept && String(m.year) === filterYear).length;
-  const pickCard: React.CSSProperties = { textAlign: 'left', padding: '16px 14px', borderRadius: '12px', border: '1px solid rgba(196,160,80,0.3)', background: 'linear-gradient(160deg, rgba(196,160,80,0.12), rgba(196,160,80,0.03))', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '4px' };
+  const pickCard: React.CSSProperties = { textAlign: 'left', padding: '14px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--navy-card)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '2px' };
+  const linkBtn: React.CSSProperties = { background: 'transparent', border: 'none', padding: 0, color: 'var(--text-secondary)', fontSize: '0.78rem', cursor: 'pointer' };
 
   return (
     <AppNav>
@@ -766,108 +754,59 @@ async function fetchBody(materialId: string): Promise<string> {
       <div style={{ minHeight: '100dvh', background: 'var(--navy)', color: 'var(--text-primary)', paddingTop: '80px' }}>
         <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '0 16px 60px' }}>
 
-          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <p style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--gold)', opacity: 0.6, marginBottom: '4px', whiteSpace: 'nowrap' }}>Lux Studiorum</p>
-              <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(1.2rem, 5vw, 1.6rem)', fontWeight: 700, color: 'var(--gold)', marginBottom: '2px' }}>Materials Library</h1>
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{filtered.length} material{filtered.length !== 1 ? 's' : ''} indexed{materials.length !== filtered.length ? ` · ${materials.length} total` : ''}</p>
-              {isChiefOrSupreme && (
-                <button onClick={() => exportList(filtered)} style={{ marginTop: '8px', whiteSpace: 'nowrap', background: 'transparent', border: '1px solid var(--border)', borderRadius: '9px', padding: '7px 14px', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.78rem' }}>↓ Export list</button>
-              )}
-            </div>
-            <ExternalLibraryButton />
-          </div>
-
-          <button
-            className="lux-cue"
-            onClick={() => document.getElementById('lux-materials')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', cursor: 'pointer', marginBottom: '16px',
-              background: 'linear-gradient(135deg, rgba(196,160,80,0.16), rgba(196,160,80,0.05))', border: '1px solid rgba(196,160,80,0.45)', borderRadius: '12px', padding: '11px 14px' }}>
-            <span className="lux-down-arrow" style={{ fontSize: '1.3rem', color: 'var(--gold)', lineHeight: 1 }}>↓</span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontFamily: 'Playfair Display, serif', fontSize: '0.88rem', fontWeight: 700, color: 'var(--gold)' }}>Our class materials are right below</span>
-              <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '2px' }}>Notes, handouts and past questions for your course. Tap to jump there.</span>
-            </span>
-            <style>{`.lux-down-arrow{animation:luxDown 1.4s ease-in-out infinite}@keyframes luxDown{0%,100%{transform:translateY(-2px)}50%{transform:translateY(4px)}}@media (prefers-reduced-motion:reduce){.lux-down-arrow{animation:none}}@media (min-width:768px){.lux-cue{display:none !important}}`}</style>
-          </button>
-
-          <div style={{ borderLeft: '3px solid var(--gold)', background: 'rgba(196,160,80,0.06)', borderRadius: '0 10px 10px 0', padding: '12px 16px', marginBottom: '20px' }}>
-            <p style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}>This library is intended exclusively for Catholic seminarians. All materials contained here are freely distributed lecture notes and student study aids. No commercial or restricted materials are indexed here. Unauthorised access or redistribution is not permitted.</p>
-          </div>
-
-          <div id="lux-materials" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', scrollMarginTop: '72px' }}>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search materials, topics, courses..."
-              style={{ flex: '2 1 200px', background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: '9px', padding: '9px 13px', color: 'var(--text-primary)', fontSize: '0.82rem' }} />
-            <select value={sort} onChange={e => setSort(e.target.value as SortKey)}
-              style={{ flex: '1 1 130px', background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: '9px', padding: '9px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-              <option value="recent">Most recent</option>
-              <option value="name">Course A–Z</option>
-              <option value="category">Category</option>
-            </select>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', marginBottom: '14px' }}>
+            <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.4rem', fontWeight: 700, color: 'var(--gold)', margin: 0 }}>Library</h1>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{filtered.length} material{filtered.length !== 1 ? 's' : ''}</span>
           </div>
 
           <LibraryTabs value={libView} onChange={switchView} />
 
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            {[
-              { label: 'Dept', options: depts, value: filterDept, set: setFilterDept },
-              { label: 'Year', options: years, value: filterYear, set: setFilterYear },
-              { label: 'Sem', options: ['1', '2'], value: filterSem, set: setFilterSem },
-              { label: 'Category', options: cats, value: filterCat, set: setFilterCat },
-            ].map(f => (
-              <select key={f.label} value={f.value} onChange={e => f.set(e.target.value)}
-                style={{ background: f.value ? 'rgba(196,160,80,0.12)' : 'var(--navy-card)', border: `1px solid ${f.value ? 'rgba(196,160,80,0.4)' : 'var(--border)'}`, borderRadius: '99px', padding: '5px 12px', color: f.value ? 'var(--gold)' : 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer' }}>
-                <option value="">All {f.label === 'Category' ? 'Categories' : f.label + 's'}</option>
-                {f.options.map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            ))}
-            {(filterDept || filterYear || filterSem || filterCat || search) && (
-              <button onClick={() => { setFilterDept(''); setFilterYear(''); setFilterSem(''); setFilterCat(''); setSearch(''); }}
-                style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '99px', padding: '5px 12px', color: '#fca5a5', fontSize: '0.75rem', cursor: 'pointer' }}>
-                Clear all ✕
-              </button>
-            )}
+          <div id="lux-materials" style={{ marginBottom: '10px', scrollMarginTop: '72px' }}>
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search materials, topics, courses"
+              style={{ width: '100%', boxSizing: 'border-box', background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '11px 14px', color: 'var(--text-primary)', fontSize: '0.88rem' }} />
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '28px', alignItems: 'center' }}>
-            {Object.entries(CAT_COLORS).map(([cat, color]) => (
-              <span key={cat} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.63rem', color: 'var(--text-muted)' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: color, display: 'inline-block', flexShrink: 0 }} />
-                {CAT_LABELS[cat] ?? cat.replace('_', ' ')}
-              </span>
-            ))}
+          <div className="lux-chips" style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '16px' }}>
+            {['', ...cats].map(c => {
+              const on = filterCat === c;
+              return (
+                <button key={c || 'all'} onClick={() => setFilterCat(c)}
+                  style={{ flexShrink: 0, whiteSpace: 'nowrap', padding: '6px 14px', borderRadius: '99px', fontSize: '0.76rem', cursor: 'pointer',
+                    border: `1px solid ${on ? 'rgba(196,160,80,0.5)' : 'var(--border)'}`, background: on ? 'rgba(196,160,80,0.14)' : 'transparent', color: on ? 'var(--gold)' : 'var(--text-muted)' }}>
+                  {c ? (CAT_LABELS[c] ?? c.replace('_', ' ')) : 'All'}
+                </button>
+              );
+            })}
+            <style>{`.lux-chips{scrollbar-width:none}.lux-chips::-webkit-scrollbar{display:none}`}</style>
           </div>
 
           {!loading && !landing && !needSem && filtered.length > 0 && <ShelfRail targets={jumpTargets} onJump={jumpTo} />}
 
           {!loading && !search && (classChosen || bypass) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(196,160,80,0.3)', background: 'rgba(196,160,80,0.07)' }}>
-              <span style={{ fontFamily: 'Playfair Display, serif', fontWeight: 700, color: 'var(--gold)', fontSize: '0.92rem', marginRight: 'auto' }}>
-                {classChosen ? `${titleCase(filterDept)} · Year ${filterYear}${semChosen ? ` · ${filterSem ? `Semester ${filterSem}` : 'All semesters'}` : ''}` : 'Everything, all classes'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+              <button onClick={changeClass} style={linkBtn}>‹ Classes</button>
+              <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {classChosen ? `${titleCase(filterDept)} ${filterYear}${semChosen ? ` · ${filterSem ? `Semester ${filterSem}` : 'All semesters'}` : ''}` : 'All classes'}
               </span>
               {classChosen && semChosen && (
-                <button onClick={() => { setFilterSem(''); setAllSems(false); }} style={{ padding: '5px 12px', borderRadius: '99px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Change semester</button>
+                <button onClick={() => { setFilterSem(''); setAllSems(false); }} style={{ ...linkBtn, marginLeft: 'auto' }}>Change semester</button>
               )}
-              <button onClick={changeClass} style={{ padding: '5px 12px', borderRadius: '99px', border: '1px solid rgba(196,160,80,0.4)', background: 'transparent', color: 'var(--gold)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Change class</button>
             </div>
           )}
 
           {!loading && landing && (
             <div style={{ marginBottom: '24px' }}>
-              <p style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.15rem', fontWeight: 700, color: 'var(--gold)', marginBottom: '4px' }}>Choose your class</p>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '14px', lineHeight: 1.6 }}>Pick your department and year first, then a semester. The materials load after that. Or type in the search box to look across everything.</p>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '10px' }}>Choose your class</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
                 {classCards.map(c => (
                   <button key={`${c.dept}|${c.year}`} onClick={() => { setFilterDept(c.dept); setFilterYear(c.year); setFilterSem(''); setAllSems(false); }} style={pickCard}>
-                    <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'capitalize' }}>{c.dept}</span>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--gold)', fontWeight: 700 }}>Year {c.year}</span>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{c.count} item{c.count !== 1 ? 's' : ''}</span>
+                    <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', textTransform: 'capitalize' }}>{c.dept} {c.year}</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{c.count} item{c.count !== 1 ? 's' : ''}</span>
                   </button>
                 ))}
-                <button onClick={() => setBypass(true)} style={{ ...pickCard, border: '1px dashed var(--border)', background: 'transparent' }}>
-                  <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Everything</span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>All classes</span>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{materials.length} items</span>
+                <button onClick={() => setBypass(true)} style={{ ...pickCard, background: 'transparent', border: '1px dashed var(--border)' }}>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Everything</span>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{materials.length} items</span>
                 </button>
               </div>
             </div>
@@ -875,18 +814,17 @@ async function fetchBody(materialId: string): Promise<string> {
 
           {!loading && needSem && (
             <div style={{ marginBottom: '24px' }}>
-              <p style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.15rem', fontWeight: 700, color: 'var(--gold)', marginBottom: '4px' }}>Choose a semester</p>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '14px' }}>The materials for it load once you pick.</p>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '10px' }}>Choose a semester</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
                 {['1', '2'].map(s => (
                   <button key={s} onClick={() => setFilterSem(s)} style={pickCard}>
-                    <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Semester {s}</span>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{semCount(s)} item{semCount(s) !== 1 ? 's' : ''}</span>
+                    <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)' }}>Semester {s}</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{semCount(s)} item{semCount(s) !== 1 ? 's' : ''}</span>
                   </button>
                 ))}
-                <button onClick={() => setAllSems(true)} style={{ ...pickCard, border: '1px dashed var(--border)', background: 'transparent' }}>
-                  <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--text-secondary)' }}>All semesters</span>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{classTotal} items</span>
+                <button onClick={() => setAllSems(true)} style={{ ...pickCard, background: 'transparent', border: '1px dashed var(--border)' }}>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)' }}>All semesters</span>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{classTotal} items</span>
                 </button>
               </div>
             </div>
@@ -901,49 +839,41 @@ async function fetchBody(materialId: string): Promise<string> {
               <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Try adjusting your filters or check back later.</p>
             </div>
           ) : (
-            <div className="lux-shelves" style={{ display: 'flex', flexDirection: 'column', gap: '48px' }}>
-              <style>{`.lux-shelves{padding-right:50px}@media (min-width:1260px){.lux-shelves{padding-right:0}}`}</style>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '-30px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginRight: 'auto' }}>
-                  {filtered.length} item{filtered.length !== 1 ? 's' : ''} · tap a heading to open or close it
-                </span>
-                <button onClick={expandAll} style={{ padding: '5px 12px', borderRadius: '99px', border: '1px solid rgba(196,160,80,0.4)', background: 'transparent', color: 'var(--gold)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Expand all</button>
-                <button onClick={collapseAll} style={{ padding: '5px 12px', borderRadius: '99px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Collapse all</button>
-                <div style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: '99px', overflow: 'hidden' }}>
-                  {(['covers', 'spine', 'list'] as const).map(v => (
+            <div className="lux-shelves" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '-10px' }}>
+                <select value={sort} onChange={e => setSort(e.target.value as SortKey)} aria-label="Sort"
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: '0.76rem', cursor: 'pointer', padding: 0 }}>
+                  <option value="recent">Newest first</option>
+                  <option value="name">Course A–Z</option>
+                  <option value="category">Category</option>
+                </select>
+                <div style={{ marginLeft: 'auto', display: 'flex', border: '1px solid var(--border)', borderRadius: '99px', overflow: 'hidden' }}>
+                  {(['list', 'covers', 'spine'] as const).map(v => (
                     <button key={v} onClick={() => chooseView(v)} aria-pressed={libViewMode === v}
-                      style={{ padding: '5px 11px', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, background: libViewMode === v ? 'rgba(196,160,80,0.22)' : 'transparent', color: libViewMode === v ? 'var(--gold)' : 'var(--text-muted)' }}>
-                      {v === 'covers' ? '▦ Covers' : v === 'spine' ? '⫿ Spines' : '☰ List'}
+                      style={{ padding: '5px 12px', border: 'none', cursor: 'pointer', fontSize: '0.74rem', background: libViewMode === v ? 'rgba(196,160,80,0.18)' : 'transparent', color: libViewMode === v ? 'var(--gold)' : 'var(--text-muted)' }}>
+                      {v === 'list' ? 'List' : v === 'covers' ? 'Covers' : 'Spines'}
                     </button>
                   ))}
                 </div>
               </div>
               {Object.entries(shelfTree).sort(([a], [b]) => a.localeCompare(b)).map(([dept, deptYears]) => (
                 <div key={dept}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '26px' }}>
-                    <div style={{ height: '1px', flex: 1, background: 'linear-gradient(to right, transparent, var(--gold))', opacity: 0.5 }} />
-                    <div style={{ textAlign: 'center' }}>
-                      <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.3rem', fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.22em', whiteSpace: 'nowrap', margin: 0 }}>{dept}</h2>
-                      <p style={{ fontSize: '0.6rem', color: 'var(--text-muted)', letterSpacing: '0.16em', textTransform: 'uppercase', marginTop: '5px' }}>
-                        ✦ {new Set(Object.values(deptYears).flatMap(s => Object.values(s).flatMap(c => Object.values(c).flat().map(x => x.id)))).size} items ✦
-                      </p>
-                    </div>
-                    <div style={{ height: '1px', flex: 1, background: 'linear-gradient(to left, transparent, var(--gold))', opacity: 0.5 }} />
-                  </div>
+                  {Object.keys(shelfTree).length > 1 && (
+                    <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.05rem', fontWeight: 700, color: 'var(--gold)', textTransform: 'capitalize', margin: '0 0 14px' }}>{dept}</h2>
+                  )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
                     {Object.entries(deptYears).sort(([a], [b]) => NAT.compare(a, b)).map(([yr, semesters]) => (
                       <div key={yr}>
-                        <button onClick={() => toggleShelf(`${dept}|${yr}`)} aria-expanded={!shut(`${dept}|${yr}`)}
-                          style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: '14px', padding: '11px 14px', background: 'linear-gradient(90deg, rgba(196,160,80,0.18), rgba(196,160,80,0.03))', border: 'none', borderLeft: '4px solid var(--gold)', borderRadius: '0 10px 10px 0' }}>
-                          <Chevron open={!shut(`${dept}|${yr}`)} size={24} />
-                          <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.1rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--gold)', flex: 1 }}>
-                            {/^\d+$/.test(yearNo(yr)) ? `${titleCase(dept)} · ${yr}` : 'Year not specified'}
-                          </span>
-                          <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textAlign: 'right' }}>
-                            {Object.keys(semesters).length} semester{Object.keys(semesters).length !== 1 ? 's' : ''} · {new Set(Object.values(semesters).flatMap(c => Object.values(c).flat().map(x => x.id))).size} items
-                          </span>
-                        </button>
-                        <div style={{ display: shut(`${dept}|${yr}`) ? 'none' : 'flex', flexDirection: 'column', gap: '20px' }}>
+                        {Object.keys(deptYears).length > 1 && (
+                          <button onClick={() => toggleShelf(`${dept}|${yr}`)} aria-expanded={!shut(`${dept}|${yr}`)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: '12px', padding: '4px 0', background: 'none', border: 'none' }}>
+                            <Chevron open={!shut(`${dept}|${yr}`)} size={20} />
+                            <span style={{ fontFamily: 'Playfair Display, serif', fontSize: '1rem', fontWeight: 700, color: 'var(--gold)', flex: 1 }}>
+                              {/^\d+$/.test(yearNo(yr)) ? `${titleCase(dept)} · ${yr}` : 'Year not specified'}
+                            </span>
+                          </button>
+                        )}
+                        <div style={{ display: Object.keys(deptYears).length > 1 && shut(`${dept}|${yr}`) ? 'none' : 'flex', flexDirection: 'column', gap: '20px' }}>
                           {Object.entries(semesters).sort(([a], [b]) => NAT.compare(a, b)).map(([sem, semCourses]) => {
                             const shelfKey = `${dept}|${yr}|${sem}`;
                             const isCollapsed = shelfCollapsed.has(shelfKey);
@@ -969,17 +899,6 @@ async function fetchBody(materialId: string): Promise<string> {
                                     </button>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                       <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{courseEntries.length} course{courseEntries.length !== 1 ? 's' : ''} · {semAll.length} item{semAll.length !== 1 ? 's' : ''}</span>
-                                      {!isCollapsed && (
-                                        <div style={{ display: 'flex', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)', borderRadius: '6px', overflow: 'hidden' }}>
-                                          {(['covers', 'spine', 'list'] as const).map(mode => (
-                                            <button key={mode} onClick={() => chooseView(mode)}
-                                              title={mode === 'covers' ? 'Cover view' : mode === 'spine' ? 'Spine view' : 'List view'}
-                                              style={{ background: viewMode === mode ? 'rgba(196,160,80,0.18)' : 'transparent', border: 'none', borderRight: mode !== 'list' ? '1px solid var(--border)' : 'none', color: viewMode === mode ? 'var(--gold)' : 'var(--text-muted)', padding: '4px 8px', cursor: 'pointer', fontSize: '0.75rem', lineHeight: 1 }}>
-                                              {mode === 'covers' ? '▦' : mode === 'spine' ? '⫿' : '☰'}
-                                            </button>
-                                          ))}
-                                        </div>
-                                      )}
                                     </div>
                                   </div>
 
@@ -994,19 +913,15 @@ async function fetchBody(materialId: string): Promise<string> {
                                         <span style={{ fontSize: '0.62rem', color: 'var(--text-muted)', flexShrink: 0 }}>{semMaterials.length} item{semMaterials.length !== 1 ? 's' : ''}</span>
                                       </button>
                                       {groupByCategory(semMaterials).map(({ key: catKey, label: catLabel, items: semMaterials }) => {
-                                        const catK = `${shelfKey}|${ck}|${catKey}`;
-                                        const catShut = shut(catK);
+                                        const catShut = false;
                                         const catColor = CAT_COLORS[semMaterials[0]?.category] ?? '#94a3b8';
                                         return (
                                       <div key={catKey} style={{ display: shut(`${shelfKey}|${ck}`) ? 'none' : 'block' }}>
-                                        <button onClick={() => toggleShelf(catK)} aria-expanded={!catShut}
-                                          style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px 4px 38px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
-                                          <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
-                                          <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>{catLabel}</span>
-                                          <span style={{ flex: 1, borderBottom: '1px dotted rgba(255,255,255,0.15)', alignSelf: 'center', marginTop: '2px' }} />
-                                          <span style={{ fontSize: '0.62rem', color: 'var(--text-muted)' }}>{semMaterials.length}</span>
-                                          <span style={{ fontSize: '0.62rem', color: 'var(--gold)', fontWeight: 700, width: '38px', textAlign: 'right' }}>{catShut ? 'Show' : 'Hide'}</span>
-                                        </button>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px 2px 38px' }}>
+                                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: catColor, flexShrink: 0 }} />
+                                          <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{catLabel}</span>
+                                          <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>{semMaterials.length}</span>
+                                        </div>
                                         <div style={{ display: catShut ? 'none' : 'block' }}>
                                       {viewMode === 'covers' ? (
                                         <div style={{ padding: '12px 16px 0' }}>
@@ -1071,20 +986,15 @@ async function fetchBody(materialId: string): Promise<string> {
                                       ) : (
                                         <div style={{ padding: '4px 0' }}>
                                           {semMaterials.map(m => {
-                                            const color = CAT_COLORS[m.category] ?? '#94a3b8';
                                             const isSelected = selectedId === m.id;
-                                            const bookmarked = bookmarks.has(m.id);
                                             const title = shortTitle(m, ck);
                                             return (
                                               <button key={m.id} onClick={() => setSelectedId(isSelected ? null : m.id)}
-                                                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', padding: '9px 16px', background: isSelected ? 'rgba(196,160,80,0.07)' : 'transparent', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer', textAlign: 'left', transition: 'background 0.12s' }}>
-                                                <div style={{ width: '3px', height: '32px', borderRadius: '99px', background: color, flexShrink: 0 }} />
-                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                  <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'Playfair Display, serif', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginBottom: '1px' }}>{title}</p>
-                                                  <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.confirmedCourseName || '—'}</p>
-                                                </div>
-                                                <span style={{ fontSize: '0.6rem', fontWeight: 700, color, background: `${color}18`, padding: '2px 7px', borderRadius: '99px', flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{m.category?.replace('_', ' ')}</span>
-                                                {bookmarked && <span style={{ fontSize: '0.75rem', flexShrink: 0 }}>🔖</span>}
+                                                style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 16px 10px 38px', background: isSelected ? 'rgba(196,160,80,0.07)' : 'transparent', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer', textAlign: 'left' }}>
+                                                <span style={{ flex: 1, minWidth: 0, fontSize: '0.86rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+                                                {isNew(m) && <span aria-label="New" style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--gold)', flexShrink: 0 }} />}
+                                                {bookmarks.has(m.id) && <span style={{ fontSize: '0.75rem', flexShrink: 0 }}>🔖</span>}
+                                                <span aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }}>›</span>
                                               </button>
                                             );
                                           })}
@@ -1112,8 +1022,17 @@ async function fetchBody(materialId: string): Promise<string> {
             </div>
           )}
 
+          <div style={{ marginTop: '40px', paddingTop: '16px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <ExternalLibraryButton />
+              {isChiefOrSupreme && <button onClick={() => exportList(filtered)} style={linkBtn}>Export list</button>}
+            </div>
+            <p style={{ fontSize: '0.68rem', color: 'var(--text-muted)', lineHeight: 1.6, margin: 0 }}>
+              This library is intended exclusively for Catholic seminarians. All materials contained here are freely distributed lecture notes and student study aids. No commercial or restricted materials are indexed here. Unauthorised access or redistribution is not permitted.
+            </p>
+          </div>
           {isAdmin && (
-            <div style={{ marginTop: '40px', borderTop: '1px solid var(--border)', paddingTop: '20px' }}>
+            <div style={{ marginTop: '16px' }}>
               <button onClick={() => setWhitelistOpen(o => !o)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 🔑 Library access whitelist {whitelistOpen ? '▴' : '▾'}
               </button>

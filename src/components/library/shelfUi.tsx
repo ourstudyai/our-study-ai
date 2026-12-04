@@ -62,7 +62,9 @@ export function ShelfRail({ targets, onJump }: { targets: RailTarget[]; onJump: 
   const multi = depts.length > 1;
 
   return (
-    <nav aria-label="Jump to a year and semester" style={{
+    <>
+    <style>{`@media (max-width:1259px){.lux-rail{display:none !important}}`}</style>
+    <nav className="lux-rail" aria-label="Jump to a year and semester" style={{
       position: 'fixed', right: 4, top: '50%', transform: 'translateY(-50%)', zIndex: 40, width: 40,
       maxHeight: '72vh', overflowY: 'auto', padding: '6px 3px', borderRadius: 12,
       background: 'rgba(10,16,32,0.9)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 4,
@@ -94,5 +96,6 @@ export function ShelfRail({ targets, onJump }: { targets: RailTarget[]; onJump: 
         </div>
       ))}
     </nav>
+    </>
   );
 }
