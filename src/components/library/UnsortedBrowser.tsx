@@ -19,21 +19,18 @@ const STATE_INFO: Record<State, { label: string; color: string }> = {
 
 export function LibraryTabs({ value, onChange }: { value: View; onChange: (v: View) => void }) {
   const tab = (v: View, label: string) => (
-    <button key={v} onClick={() => onChange(v)} role="tab" aria-selected={value === v}
+    <button key={v} onClick={() => onChange(v)}
       style={{
-        flex: 1, padding: '8px 6px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600,
-        borderRadius: '8px', border: 'none',
+        flex: 1, padding: '10px 8px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700,
+        fontFamily: 'Playfair Display, serif', letterSpacing: '0.05em',
+        borderRadius: '10px', border: `1px solid ${value === v ? 'rgba(196,160,80,0.55)' : 'var(--border)'}`,
         background: value === v ? 'rgba(196,160,80,0.16)' : 'transparent',
         color: value === v ? 'var(--gold)' : 'var(--text-muted)',
       }}>
       {label}
     </button>
   );
-  return (
-    <div role="tablist" style={{ display: 'flex', gap: '4px', padding: '3px', marginBottom: '14px', background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: '10px' }}>
-      {tab('library', 'Library')}{tab('unsorted', 'Unsorted')}{tab('all', 'All files')}
-    </div>
-  );
+  return <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>{tab('library', 'Library')}{tab('unsorted', 'Unsorted')}{tab('all', 'All files')}</div>;
 }
 
 export default function UnsortedBrowser({ firebaseUser, mode = 'unsorted', onOpenLibrary }: { firebaseUser: any; mode?: 'unsorted' | 'all'; onOpenLibrary?: (id: string) => void }) {
