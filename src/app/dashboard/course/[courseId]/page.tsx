@@ -960,8 +960,8 @@ export default function CoursePage() {
       {/* TOP BAR */}
       <div className='flex-shrink-0 border-b' style={{ borderColor: 'var(--border)' }}>
         <div className='flex items-center gap-2 px-3 py-2' style={{ minWidth: 0 }}>
-          <button onClick={() => router.back()} className='flex-shrink-0 text-sm px-2 py-1 rounded' style={{ color: 'var(--gold)' }}>
-            Back
+          <button onClick={() => router.back()} aria-label='Back' title='Back' className='flex-shrink-0 flex items-center justify-center rounded' style={{ color: 'var(--gold)', width: '34px', height: '34px' }}>
+            <svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='M15 18l-6-6 6-6' /></svg>
           </button>
           <h1 className='flex-1 text-sm font-bold truncate min-w-0' style={{ color: 'var(--gold)', fontFamily: 'Playfair Display, serif' }} title={course.name}>
             {course.name}

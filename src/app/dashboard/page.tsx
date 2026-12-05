@@ -379,8 +379,8 @@ export default function DashboardPage() {
 
                         {c && (
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: LV[c.handoutsLevel] }}>H {c.handouts}</span>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: LV[c.pastQuestionsLevel] }}>PQ {c.pastQuestions}/{MIN_PAST_QUESTIONS}</span>
+                            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', opacity: 0.8 }}>H {c.handouts}</span>
+                            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', opacity: 0.8 }}>PQ {c.pastQuestions}/{MIN_PAST_QUESTIONS}</span>
                             <InfoDot
                               open={open}
                               onClick={(ev) => { ev.stopPropagation(); setOpenCourse(open ? null : course.id); }}
