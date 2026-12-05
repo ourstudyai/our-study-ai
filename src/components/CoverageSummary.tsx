@@ -14,6 +14,8 @@ const SYMBOL: Record<Level, string> = { done: '✓', partial: '◐', missing: '�
 const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--text-muted)' };
 const pill: React.CSSProperties = { padding: '6px 14px', borderRadius: '99px', border: '1px solid var(--border-strong)', background: 'var(--gold-dim)', color: 'var(--gold)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', flexShrink: 0 };
 
+const pqText = (n: number) => (n >= MIN_PAST_QUESTIONS ? String(n) : `${n}/${MIN_PAST_QUESTIONS}`);
+
 function InfoMark({ open }: { open: boolean }) {
   return (
     <span className="lux-info-dot" style={{
@@ -44,7 +46,7 @@ export function CourseCoverageStats({ counts, open, onToggle }: { counts?: Cours
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
       <span style={{ fontSize: '0.7rem', color: TONE[c.handoutsLevel] }}>H {c.handouts}</span>
-      <span style={{ fontSize: '0.7rem', color: TONE[c.pastQuestionsLevel] }}>PQ {c.pastQuestions}/{MIN_PAST_QUESTIONS}</span>
+      <span style={{ fontSize: '0.7rem', color: TONE[c.pastQuestionsLevel] }}>PQ {pqText(c.pastQuestions)}</span>
       <InfoDot open={open} onClick={(e) => { e.stopPropagation(); onToggle(); }} label="Show upload coverage" />
     </div>
   );
@@ -58,7 +60,7 @@ export function CourseCoverageInfo({ courseId, counts }: { courseId: string; cou
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '4px 0' }}>
       <span style={{ ...muted, width: '92px', flexShrink: 0 }}>{label}</span>
       <Dots n={n} goal={goal} color={TONE[level]} />
-      <span style={{ ...muted, flex: 1, textAlign: 'right' }}>{n >= goal ? `${n} · enough ✓` : `${n} of ${goal} · ${goal - n} more`}</span>
+      <span style={{ ...muted, flex: 1, textAlign: 'right' }}>{n >= goal ? `${n} available ✓` : `${n} available · at least ${goal - n} more`}</span>
     </div>
   );
   return (
@@ -117,8 +119,8 @@ export function SemesterProgressCard({ courses, yearCourses, coverage, year, sem
       {open && (
         <div style={{ padding: '2px 14px 14px', borderTop: '1px solid var(--border)' }}>
           <p style={{ ...muted, margin: '12px 0 14px' }}>Year {year} · Semester {semester} &nbsp;|&nbsp; H = handouts, PQ = past questions</p>
-          {metric('Handouts', 'Goal: 1 handout per course', s.handoutCourses, hL)}
-          {metric('Past questions', 'Goal: 3 past questions per course', s.pastQuestionCourses, pL)}
+          {metric('Handouts', "We'd love at least 1 handout per course", s.handoutCourses, hL)}
+          {metric('Past questions', "We'd love at least 3 past questions per course", s.pastQuestionCourses, pL)}
           {y && <p style={{ ...muted, margin: '2px 0 12px' }}>Whole year: {y.completeCourses} of {y.totalCourses} courses complete</p>}
 
           {s.needy.length === 0 ? (
@@ -131,7 +133,7 @@ export function SemesterProgressCard({ courses, yearCourses, coverage, year, sem
               </button>
               {listOpen && (
                 <div style={{ marginTop: '6px' }}>
-                  <p style={{ ...muted, fontSize: '0.68rem', margin: '6px 2px' }}>✓ enough &nbsp; ◐ some &nbsp; ○ none</p>
+                  <p style={{ ...muted, fontSize: '0.68rem', margin: '6px 2px' }}>✓ available &nbsp; ◐ some &nbsp; ○ none</p>
                   {s.needy.map(({ id, coverage: c }) => (
                     <div key={id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 2px', borderBottom: '1px solid var(--border)' }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -139,7 +141,7 @@ export function SemesterProgressCard({ courses, yearCourses, coverage, year, sem
                         <div style={{ ...muted, marginTop: '2px' }}>
                           <span style={{ color: TONE[c.handoutsLevel] }}>H {SYMBOL[c.handoutsLevel]}</span>
                           {'   '}
-                          <span style={{ color: TONE[c.pastQuestionsLevel] }}>PQ {SYMBOL[c.pastQuestionsLevel]} {c.pastQuestions}/{MIN_PAST_QUESTIONS}</span>
+                          <span style={{ color: TONE[c.pastQuestionsLevel] }}>PQ {SYMBOL[c.pastQuestionsLevel]} {pqText(c.pastQuestions)}</span>
                         </div>
                       </div>
                       <button onClick={() => router.push('/contribute?course=' + encodeURIComponent(id))} style={pill}>Upload</button>

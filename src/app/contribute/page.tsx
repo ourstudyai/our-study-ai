@@ -185,6 +185,21 @@ export default function ContributePage() {
     return () => document.removeEventListener('click', h, true);
   }, [running]);
 
+  // The phone's back gesture (or browser back) would also leave mid-upload: hold the page and warn instead.
+  useEffect(() => {
+    if (!running) return;
+    const here = location.href;
+    const lockState = history.state;
+    const onPop = (e: PopStateEvent) => {
+      e.stopImmediatePropagation();
+      history.pushState(lockState, '', here);
+      setGuardMsg(true);
+      window.setTimeout(() => setGuardMsg(false), 4000);
+    };
+    window.addEventListener('popstate', onPop, true);
+    return () => window.removeEventListener('popstate', onPop, true);
+  }, [running]);
+
   useEffect(() => {
     const on = () => setOffline(false);
     const off = () => setOffline(true);
