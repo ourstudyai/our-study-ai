@@ -1,6 +1,7 @@
 'use client';
 
 import { authFetch } from '@/lib/auth/authFetch';
+import BackButton from '@/components/BackButton';
 import { setUploadGuard } from '@/lib/uploadGuard';
 
 import AppNav from '@/components/AppNav';
@@ -355,7 +356,7 @@ export default function ContributePage() {
           <button onClick={handleSignIn} style={{ width: '100%', padding: '13px', background: 'var(--gold)', color: '#0a1020', border: 'none', borderRadius: 12, fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>
             Sign in with Google
           </button>
-          <button onClick={() => router.push('/')} style={{ marginTop: 12, background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.78rem', cursor: 'pointer' }}>← Back</button>
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}><BackButton label="Back" onClick={() => router.push('/')} /></div>
         </div>
       </div>
     );
@@ -373,10 +374,7 @@ export default function ContributePage() {
       <div style={{ minHeight: '100dvh', background: 'var(--body-bg)', backgroundImage: 'var(--body-bg-image)', color: 'var(--text-primary)', padding: '24px 16px 80px' }}>
       <div style={{ maxWidth: 560, margin: '0 auto' }}>
 
-        <button onClick={() => { if (!running) router.push('/dashboard'); }}
-          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer', marginBottom: 20, padding: 0 }}>
-          ← Dashboard
-        </button>
+        <div style={{ marginBottom: 20 }}><BackButton label="Dashboard" onClick={() => { if (!running) router.push('/dashboard'); }} /></div>
 
         <p style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--gold)', opacity: 0.5, marginBottom: 2 }}>📤 Contribute</p>
         <h1 style={{ fontFamily: 'Playfair Display, serif', color: 'var(--gold)', fontSize: '1.4rem', fontWeight: 700, marginBottom: 14 }}>Upload Materials</h1>

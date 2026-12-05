@@ -2,6 +2,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import BackButton from '@/components/BackButton';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { completeOnboarding } from '@/lib/firestore/users';
@@ -209,9 +210,7 @@ export default function OnboardingPage() {
         {/* ── Step: Year ── */}
         {step === 'year' && (
           <>
-            <button onClick={() => setStep('department')} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.78rem', marginBottom: '16px', padding: '0', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              ← Back
-            </button>
+            <div style={{ marginBottom: '16px' }}><BackButton label="Back" onClick={() => setStep('department')} /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               {years.map((yr) => (
                 <button
@@ -248,9 +247,7 @@ export default function OnboardingPage() {
         {/* ── Step: Semester ── */}
         {step === 'semester' && (
           <>
-            <button onClick={() => setStep('year')} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.78rem', marginBottom: '16px', padding: '0', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              ← Back
-            </button>
+            <div style={{ marginBottom: '16px' }}><BackButton label="Back" onClick={() => setStep('year')} /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               {semesters.map((sem) => (
                 <button

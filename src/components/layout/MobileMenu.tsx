@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import BackButton from '@/components/BackButton';
 import SettingsPanel from '@/components/SettingsPanel';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
@@ -129,7 +130,7 @@ export default function MobileMenu({ onClose }: MobileMenuProps) {
   if (showProfile) return (
     <div className="fixed inset-0 z-50 md:hidden flex flex-col" style={{ background: 'var(--navy)' }}>
       <div className="flex items-center gap-3 p-4 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-        <button onClick={() => setShowProfile(false)} className="btn-ghost text-lg">←</button>
+        <BackButton onClick={() => setShowProfile(false)} size={36} />
         <span className="font-bold" style={{ fontFamily: 'Playfair Display, serif', color: 'var(--gold)' }}>My Profile</span>
       </div>
       <div className="flex-1 overflow-y-auto p-4">

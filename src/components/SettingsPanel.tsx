@@ -1,6 +1,7 @@
 // src/components/SettingsPanel.tsx
 'use client';
 import { useState } from 'react';
+import BackButton from '@/components/BackButton';
 import { useSettings } from '@/components/AppShell';
 import { Theme, UIFont, AIFont } from '@/lib/hooks/useAppSettings';
 
@@ -94,11 +95,7 @@ export default function SettingsPanel({ externalOpen = false, onClose }: { exter
                             flexShrink: 0,
                         }}>
                             {section && (
-                                <button onClick={goBack} style={{
-                                    background: 'none', border: 'none', cursor: 'pointer',
-                                    color: 'var(--gold)', fontSize: '1.1rem', padding: '2px 6px 2px 0',
-                                    display: 'flex', alignItems: 'center',
-                                }}>‹</button>
+                                <BackButton onClick={goBack} size={36} />
                             )}
                             <h2 style={{
                                 fontFamily: 'Playfair Display, serif', color: 'var(--gold)',

@@ -6,8 +6,8 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import { getFilteredCourses } from '@/lib/firestore/courses';
 import { Course, Department } from '@/lib/types';
 import MiniLoader from '@/components/MiniLoader';
-import { fetchCoverage, CoverageMap, courseCoverage, summarize, MIN_PAST_QUESTIONS } from '@/lib/coverage';
-import { SemesterCoveragePanel, CourseCoverageBadges } from '@/components/CoveragePanel';
+import { fetchCoverage, CoverageMap } from '@/lib/coverage';
+import { SemesterProgressCard, CourseCoverageStats, CourseCoverageInfo } from '@/components/CoverageSummary';
 import { db } from '@/lib/firebase/config';
 import { collection, getDocs, query, where, orderBy } from 'firebase/firestore';
 
@@ -28,32 +28,6 @@ function greeting(name: string) {
   return { salutation, first };
 }
 
-const LV = { done: '#4ade80', partial: '#fbbf24', missing: '#f87171' };
-
-function InfoDot({ open, onClick, label }: { open: boolean; onClick: (e: React.MouseEvent) => void; label: string }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label={label}
-      aria-expanded={open}
-      style={{ width: '36px', height: '36px', margin: '-8px', padding: 0, background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-    >
-      <span
-        className="lux-info-dot"
-        style={{
-          width: '19px', height: '19px', borderRadius: '50%',
-          border: '1px solid rgba(255,255,255,0.4)',
-          background: open ? 'rgba(255,255,255,0.12)' : 'transparent',
-          color: 'rgba(255,255,255,0.75)',
-          fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: '0.7rem', lineHeight: 1,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        i
-      </span>
-    </button>
-  );
-}
 
 export default function DashboardPage() {
   const { userProfile } = useAuth();
@@ -72,7 +46,6 @@ export default function DashboardPage() {
   const [coverage, setCoverage] = useState<CoverageMap | null>(null);
   const [yearCourses, setYearCourses] = useState<Course[]>([]);
   const [openCourse, setOpenCourse] = useState<string | null>(null);
-  const [semOpen, setSemOpen] = useState(false);
 
   const getAccessibleYears = (_dept: Department): number[] => [1, 2, 3, 4];
   const accessibleYears = getAccessibleYears(activeDept);
@@ -311,30 +284,9 @@ export default function DashboardPage() {
                 {courses.length} course{courses.length !== 1 ? 's' : ''}
               </p>
 
-              {coverage && (() => {
-                const s = summarize(courses.map((c) => c.id), coverage);
-                const lvl = (n: number) => (n === s.totalCourses ? LV.done : n > 0 ? LV.partial : LV.missing);
-                return (
-                  <div style={{ marginBottom: '14px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', background: 'var(--navy-card)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-                      <span style={{ flex: 1, fontSize: '0.72rem', color: 'var(--text-muted)' }}>Upload progress</span>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: lvl(s.handoutCourses) }}>H {s.handoutCourses}/{s.totalCourses}</span>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 600, color: lvl(s.pastQuestionCourses) }}>PQ {s.pastQuestionCourses}/{s.totalCourses}</span>
-                      <InfoDot open={semOpen} onClick={() => setSemOpen(!semOpen)} label="Show upload progress details" />
-                    </div>
-                    {semOpen && (
-                      <div style={{ marginTop: '8px' }}>
-                        <SemesterCoveragePanel
-                          courses={courses}
-                          yearCourses={yearCourses}
-                          coverage={coverage}
-                          title={'Year ' + activeYear + ' · Semester ' + activeSemester + ' upload progress'}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+              {coverage && (
+                <SemesterProgressCard courses={courses} yearCourses={yearCourses} coverage={coverage} year={activeYear} semester={activeSemester} />
+              )}
 
               <div style={{
                 display: 'grid',
@@ -342,7 +294,6 @@ export default function DashboardPage() {
                 gap: '12px',
               }}>
                 {courses.map((course) => {
-                  const c = coverage ? courseCoverage(coverage[course.id]) : null;
                   const open = openCourse === course.id;
                   return (
                     <div
@@ -376,25 +327,11 @@ export default function DashboardPage() {
                             <span>S{course.semester}</span>
                           </div>
                         </div>
-
-                        {c && (
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
-                            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', opacity: 0.8 }}>H {c.handouts}</span>
-                            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', opacity: 0.8 }}>PQ {c.pastQuestions}/{MIN_PAST_QUESTIONS}</span>
-                            <InfoDot
-                              open={open}
-                              onClick={(ev) => { ev.stopPropagation(); setOpenCourse(open ? null : course.id); }}
-                              label="Show upload coverage"
-                            />
-                          </div>
+                        {coverage && (
+                          <CourseCoverageStats counts={coverage[course.id]} open={open} onToggle={() => setOpenCourse(open ? null : course.id)} />
                         )}
                       </div>
-
-                      {open && coverage && (
-                        <div onClick={(ev) => ev.stopPropagation()} style={{ cursor: 'default' }}>
-                          <CourseCoverageBadges courseId={course.id} coverage={coverage} />
-                        </div>
-                      )}
+                      {open && coverage && <CourseCoverageInfo courseId={course.id} counts={coverage[course.id]} />}
                     </div>
                   );
                 })}
